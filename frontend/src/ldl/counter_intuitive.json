@@ -1,0 +1,26 @@
+{
+  "address": "CV1NQYzDWCYfndVuviiMUgA6R1qeR8Gv9WfSXsRw62SZ",
+  "metadata": {
+    "name": "counter_intuitive",
+    "version": "0.1.0",
+    "spec": "0.1.0",
+    "description": "Created with Anchor"
+  },
+  "instructions": [
+    {
+      "name": "initialize",
+      "discriminator": [
+        175,
+        175,
+        109,
+        31,
+        13,
+        152,
+        155,
+        237
+      ],
+      "accounts": [],
+      "args": []
+    }
+  ]
+}
