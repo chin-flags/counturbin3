@@ -6,3 +6,7 @@ node_modules
 test-ledger
 .yarn
 /target
+
+# Environment variables with secrets
+.env.local
+.env*.local

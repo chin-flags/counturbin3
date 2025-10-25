@@ -1,48 +1,75 @@
 use anchor_lang::prelude::*;
- 
-declare_id!("6khKp4BeJpCjBY1Eh39ybiqbfRnrn2UzWeUARjQLXYRC");
- 
+
+declare_id!("4wnU5LvtaafkzV9MxbaEufchQae7ds1RUyKZBGiGsB8G");
+
 #[program]
-pub mod example {
+pub mod counturbin3 {
     use super::*;
- 
-    pub fn initialize(ctx: Context<Initialize>) -> Result<()> {
-        let counter = &ctx.accounts.counter;
-        msg!("Counter account created! Current count: {}", counter.count);
+
+    pub fn initialize_scorecard(ctx: Context<InitializeScorecard>) -> Result<()> {
+        let scorecard = &mut ctx.accounts.scorecard;
+        scorecard.player = ctx.accounts.player.key();
+        scorecard.wins = 0;
+        msg!("Scorecard created");
         Ok(())
     }
- 
-    pub fn increment(ctx: Context<Increment>) -> Result<()> {
-        let counter = &mut ctx.accounts.counter;
-        msg!("Previous counter: {}", counter.count);
- 
-        counter.count += 1;
-        msg!("Counter incremented! Current count: {}", counter.count);
+
+    pub fn record_win(ctx: Context<RecordWin>) -> Result<()> {
+        let scorecard = &mut ctx.accounts.scorecard;
+        scorecard.player = ctx.accounts.player.key();
+
+        scorecard.wins += 1;
+        msg!("Win recorded! Current wins: {}", scorecard.wins);
         Ok(())
     }
 }
- 
+
 #[derive(Accounts)]
-pub struct Initialize<'info> {
+pub struct InitializeScorecard<'info> {
+    /// The sponsor wallet that pays for account creation and authorizes
     #[account(mut)]
-    pub payer: Signer<'info>,
- 
+    pub sponsor: Signer<'info>,
+
+    /// CHECK: sponser pays the fees
+    pub player: UncheckedAccount<'info>,
+
     #[account(
         init,
-        payer = payer,
-        space = 8 + 8
+        payer = sponsor,
+        space = 8 + 32 + 8, // discriminator + player pubkey + wins
+        seeds = [b"scorecard", player.key().as_ref()],
+        bump
     )]
-    pub counter: Account<'info, Counter>,
+    pub scorecard: Account<'info, Scorecard>,
+
     pub system_program: Program<'info, System>,
 }
- 
+
 #[derive(Accounts)]
-pub struct Increment<'info> {
+pub struct RecordWin<'info> {
     #[account(mut)]
-    pub counter: Account<'info, Counter>,
+    pub sponsor: Signer<'info>,
+
+     /// CHECK: sponser pays the fees
+    pub player: UncheckedAccount<'info>,
+
+    #[account(
+        mut,
+        seeds = [b"scorecard", player.key().as_ref()],
+        bump,
+    )]
+    pub scorecard: Account<'info, Scorecard>,
 }
- 
+
+#[error_code]
+pub enum ErrorCode {
+    #[msg("Player pubkey doesn't match scorecard")]
+    InvalidPlayer,
+}
+
 #[account]
-pub struct Counter {
-    pub count: u64,
+#[derive(Default)]
+pub struct Scorecard {
+    pub player: Pubkey,
+    pub wins: u64,
 }

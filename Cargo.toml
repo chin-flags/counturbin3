@@ -1,7 +1,6 @@
 [workspace]
 members = [
-    "programs/*",
-    "app"
+    "programs/*"
 ]
 resolver = "2"
 

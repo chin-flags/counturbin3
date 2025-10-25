@@ -1,17 +1,15 @@
 "use client";
-
-import { Connection } from "@solana/web3.js";
-import { Program } from "@coral-xyz/anchor";
-import React, { createContext, useContext, useState, useEffect, ReactNode } from "react";
-import type { Example } from "@/ldl/example";
-import idl from "@/ldl/example.json";
+import React, { createContext, useContext, useState, useRef, ReactNode, useEffect, useCallback } from "react";
+import { Keypair } from "@solana/web3.js";
+import { createScorecardAction, recordWinAction, fetchScorecardAction } from "@/actions/scorecard";
 
 interface GameContextType {
-  spinsLeft: number;
-  maxSpins: number;
-  decrementSpin: () => void;
-  resetSpins: () => void;
-  canSpin: boolean;
+  numOfWins: number;
+  createScoreBoard: () => Promise<void>;
+  updateScore: () => Promise<void>;
+  burnerPublicKey: string | null;
+  isInitialized: boolean;
+  isLoading: boolean;
 }
 
 const GameContext = createContext<GameContextType | undefined>(undefined);
@@ -20,55 +18,83 @@ interface GameProviderProps {
   children: ReactNode;
 }
 
-const SPINS_STORAGE_KEY = "TURBIN_SPINS_LEFT";
-const MAX_SPINS = 10;
-
 export const GameProvider: React.FC<GameProviderProps> = ({ children }) => {
-  const [spinsLeft, setSpinsLeft] = useState<number>(MAX_SPINS);
-  const [isHydrated, setIsHydrated] = useState(false);
-
-  const connection = new Connection("http://127.0.0.1:8899", "confirmed");
-
-  const program = new Program<Example>(idl, {
-  connection,
-});
-
+  const [numOfWins, setNumofWins] = useState<number>(0)
+  const [burnerPublicKey, setBurnerPublicKey] = useState<string | null>(null);
+  const [isInitialized, setIsInitialized] = useState(false);
+  const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    const stored = localStorage.getItem(SPINS_STORAGE_KEY);
-    if (stored !== null) {
-      const parsed = parseInt(stored, 10);
-      if (!isNaN(parsed)) {
-        setSpinsLeft(parsed);
+    const checkExistingPlayer = async () => {
+      try {
+        const storedPlayerKey = localStorage.getItem('playerPublicKey');
+        if (storedPlayerKey) {
+          console.log("[Client] Found existing player:", storedPlayerKey);
+          setBurnerPublicKey(storedPlayerKey);
+
+          const scorecard = await fetchScorecardAction(storedPlayerKey);
+          
+          if (scorecard) {
+            setNumofWins(scorecard.wins);
+            setIsInitialized(true);
+            console.log("[Client] Loaded existing scorecard with", scorecard.wins, "wins");
+          }
+        }
+      } catch (error) {
+        console.error("[Client] Error checking existing player:", error);
+      } finally {
+        setIsLoading(false);
       }
-    }
-    setIsHydrated(true);
+    };
+
+    checkExistingPlayer();
   }, []);
 
-  useEffect(() => {
-    if (isHydrated) {
-      localStorage.setItem(SPINS_STORAGE_KEY, spinsLeft.toString());
+const createScoreBoard = async () => {
+  try {
+    setIsLoading(true);
+
+    const player = Keypair.generate();
+    await createScorecardAction(player.publicKey.toBase58());
+
+    setBurnerPublicKey(player.publicKey.toBase58());
+    setIsInitialized(true);
+    localStorage.setItem('playerPublicKey', player.publicKey.toBase58());
+
+  } catch (error) {
+    console.error("[Client] Error creating scorecard:", error);
+    throw error;
+  } finally {
+    setIsLoading(false);
+  }
+}
+
+const updateScore = async () => {
+  try {
+    if (!burnerPublicKey) {
+      throw new Error("No player public key available");
     }
-  }, [spinsLeft, isHydrated]);
+    await recordWinAction(burnerPublicKey);
+    const scorecard = await fetchScorecardAction(burnerPublicKey);
+    if (scorecard) {
+      setNumofWins(scorecard.wins);
+    }
 
-  const decrementSpin = () => {
-    setSpinsLeft((prev) => Math.max(0, prev - 1));
-  };
-
-  const resetSpins = () => {
-    setSpinsLeft(MAX_SPINS);
-  };
-
-  const canSpin = spinsLeft > 0;
+  } catch (error) {
+    console.error("[Client] Error recording win:", error);
+    throw error;
+  }
+}
 
   return (
     <GameContext.Provider
       value={{
-        spinsLeft,
-        maxSpins: MAX_SPINS,
-        decrementSpin,
-        resetSpins,
-        canSpin,
+        createScoreBoard,
+        updateScore,
+        numOfWins,
+        burnerPublicKey,
+        isInitialized,
+        isLoading,
       }}
     >
       {children}

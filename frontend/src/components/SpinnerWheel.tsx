@@ -42,7 +42,7 @@ const ledColors = [
 const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
 
 }) => {
-  const { canSpin, decrementSpin } = useGame();
+  const { updateScore } = useGame();
   const [isSpinning, setIsSpinning] = useState(false);
   const [rotation, setRotation] = useState(0);
   const [flashLights, setFlashLights] = useState(false);
@@ -63,7 +63,7 @@ const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
   }, []);
 
   const handleSpin = () => {
-    if (isSpinning || !canSpin) return;
+    if (isSpinning) return;
 
     setIsSpinning(true);
     setIsWon(false);
@@ -79,27 +79,15 @@ const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
       void (async () => {
         const finalRotation = (rotation + totalRotation) % 360;
         const segmentAngle = 360 / segments.length;
-
-        // The pointer is at 180 degrees (left side where "TURBIN" text is)
-        // Segments are drawn with a double -90 offset (see getSegmentPath: startAngle - 90)
-        // So segments actually start at -180 degrees
-        // Calculate which segment's CENTER aligns with the pointer after rotation
         const pointerAngle = 180;
 
-        // For each segment, calculate where its center is after rotation
-        // Segment i originally has its center at: (i * segmentAngle + segmentAngle / 2 - 180)
-        // After rotation, the center is at: (i * segmentAngle + segmentAngle / 2 - 180 + finalRotation)
-        // We want to find which segment's center is closest to pointerAngle (180)
 
         let winningIndex = 0;
         let minDifference = 360;
 
         for (let i = 0; i < segments.length; i++) {
-          // Original center position of segment i (accounting for -180 offset in getSegmentPath)
           const originalCenter = i * segmentAngle + segmentAngle / 2 - 180;
-          // Center position after rotation
           const rotatedCenter = (originalCenter + finalRotation + 360) % 360;
-          // Calculate shortest angular distance to pointer
           let diff = Math.abs(rotatedCenter - pointerAngle);
           if (diff > 180) diff = 360 - diff;
 
@@ -110,9 +98,6 @@ const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
         }
 
         const winningSegment = segments[winningIndex];
-        console.log('Final Rotation:', finalRotation, 'Winning Index:', winningIndex, 'Winning Number:', winningSegment?.number);
-
-        decrementSpin();
 
         if (winningSegment) {
           await handleWin(winningSegment);
@@ -128,13 +113,18 @@ const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
     setPickedNum(winningSegment.number);
     if (winningSegment.number === 3) {
       setIsWon(true);
+      // Fire transaction in background without blocking UI
+      updateScore().catch((error) => {
+        console.error("Failed to update score:", error);
+        // Score will sync on next page load via fetchScorecardAction
+      });
     } else {
       setIsWon(false);
     }
-
+    // Show popup immediately (after 1s delay for dramatic effect)
     setTimeout(() => {
       setShowWinModal(true);
-    }, 1500);
+    }, 1000);
   };
 
   const getSegmentPath = (index: number) => {
@@ -175,7 +165,7 @@ const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
             type: "tween" // Use tween for more precise timing
           }}
         >
-          <svg width="100%" height="100%" viewBox="0 0 96 96" style={{ overflow: "visible" }}>
+          <svg width="100%" height="100%" viewBox="0 0 96 96" style={{opacity: 0.7, overflow: "visible" }}>
             {segments.map((segment, index) => (
               <path
                 key={index}
@@ -250,13 +240,13 @@ const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
       <Button
         onClick={handleSpin}
         title="Spin!"
-        disabled={isSpinning || !canSpin}
-        className={`mt-6 px-6 py-3 md:px-10 md:py-4 text-lg md:text-2xl font-bold bg-gradient-to-r from-yellow-400 to-yellow-600
+        disabled={isSpinning}
+        className={`mt-6 px-6 py-3 md:px-10 md:py-4 text-lg md:text-2xl font-bold bg-linear-to-r from-yellow-400 to-yellow-600
         hover:from-yellow-500 hover:to-yellow-700 text-black shadow-lg
         transition-all duration-200 hover:scale-105 active:scale-95 rounded-full
-        ${isSpinning ? 'opacity-0 pointer-events-none' : !canSpin ? 'opacity-50 cursor-not-allowed' : 'opacity-100'}`}
+        ${isSpinning ? 'opacity-0 pointer-events-none' : 'opacity-100'}`}
       >
-        {!canSpin ? 'NO SPINS LEFT' : 'SPIN!'}
+        SPIN!
       </Button>
 
       <AnimatePresence>
@@ -361,8 +351,8 @@ const SpinnerWheel: React.FC<SpinnerWheelProps> = ({
                 <Button onClick={() => {
                   handleSpin()
                   setShowWinModal(false)
-                }} disabled={!canSpin}>
-                  {!canSpin ? 'No Spins Left' : 'Spin Again!'}
+                }} >
+                  Spin Again!
                 </Button>
               </motion.div>
             </div>
